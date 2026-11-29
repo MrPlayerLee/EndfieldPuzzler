@@ -7,7 +7,7 @@ import { ROI_LABELS, CELL_LABELS, YOLO_MODEL_PATH } from './config';
 
 // WASM backend config
 ort.env.wasm.numThreads = 1;
-ort.env.wasm.wasmPaths = import.meta.env.BASE_URL || '/';
+ort.env.wasm.wasmPaths = new URL(import.meta.env.BASE_URL || '/', document.baseURI).href;
 
 const INPUT_SIZE = 640;
 

@@ -1,13 +1,18 @@
 /**
  * Piece parser using CV-based shape and color detection.
  */
-import type { ColorCode, PieceInfo } from '../types/puzzle';
+import type { Box, ColorCode, PieceInfo } from '../types/puzzle';
 import { COLOR_RANGES, ALL_COLORS } from './config';
 
 const COLOR_CODES = ALL_COLORS;
+type LocatedPiece = PieceInfo & { box: Box };
 
 export class PieceParser {
   parse(imageData: ImageData): PieceInfo[] {
+    return this.parseLocated(imageData).map(({ color, coords }) => ({ color, coords }));
+  }
+
+  parseLocated(imageData: ImageData): LocatedPiece[] {
     if (imageData.width === 0 || imageData.height === 0) {
       return [];
     }
@@ -15,9 +20,9 @@ export class PieceParser {
     // Try stack-based parsing (pieces separated by white rows)
     const stacks = this.splitStack(imageData);
     if (stacks.length > 0) {
-      const pieces: PieceInfo[] = [];
-      for (const sub of stacks) {
-        const piece = this.parseSingle(sub);
+      const pieces: LocatedPiece[] = [];
+      for (const { image, top } of stacks) {
+        const piece = this.parseSingle(image, top);
         if (piece) pieces.push(piece);
       }
       return pieces;
@@ -26,7 +31,7 @@ export class PieceParser {
     return this.parseMulti(imageData);
   }
 
-  private splitStack(imageData: ImageData): ImageData[] {
+  private splitStack(imageData: ImageData): { image: ImageData; top: number }[] {
     const { width, height, data } = imageData;
 
     // Find white rows (separators)
@@ -46,19 +51,16 @@ export class PieceParser {
     const segments = this.findSegments(rowIsWhite.map(v => !v));
     if (segments.length <= 1) return [];
 
-    const pieces: ImageData[] = [];
+    const pieces = [];
     for (const [y0, y1] of segments) {
       const sub = this.cropImageData(imageData, 0, y0, width, y1 - y0);
-      const trimmed = this.trimWhite(sub);
-      if (trimmed.width > 0 && trimmed.height > 0) {
-        pieces.push(trimmed);
-      }
+      pieces.push({ image: sub, top: y0 });
     }
 
     return pieces;
   }
 
-  private parseSingle(imageData: ImageData): PieceInfo | null {
+  private parseSingle(imageData: ImageData, top: number): LocatedPiece | null {
     const mask = this.createColorMask(imageData);
     const nonZero = this.countNonZero(mask, imageData.width, imageData.height);
     if (nonZero === 0) return null;
@@ -73,10 +75,10 @@ export class PieceParser {
     const color = this.detectColor(roi, roiMask, w, h);
     const coords = this.discretizeShape(roiMask, w, h);
 
-    return coords.length > 0 ? { color, coords } : null;
+    return coords.length > 0 ? { color, coords, box: [x, top + y, x + w, top + y + h] } : null;
   }
 
-  private parseMulti(imageData: ImageData): PieceInfo[] {
+  private parseMulti(imageData: ImageData): LocatedPiece[] {
     const { width, height } = imageData;
     const mask = this.createColorMask(imageData);
     const contours = this.findContours(mask, width, height);
@@ -97,7 +99,7 @@ export class PieceParser {
 
     const merged = this.mergeByYOverlap(boxes);
 
-    const pieces: PieceInfo[] = [];
+    const pieces: LocatedPiece[] = [];
     for (const [x1, y1, x2, y2] of merged) {
       const roi = this.cropImageData(imageData, x1, y1, x2 - x1, y2 - y1);
       const roiMask = this.cropMask(mask, width, x1, y1, x2 - x1, y2 - y1);
@@ -106,7 +108,7 @@ export class PieceParser {
       const coords = this.discretizeShape(roiMask, x2 - x1, y2 - y1);
 
       if (coords.length > 0) {
-        pieces.push({ color, coords });
+        pieces.push({ color, coords, box: [x1, y1, x2, y2] });
       }
     }
 
@@ -167,8 +169,14 @@ export class PieceParser {
       merged.push([x1, y1, x2, y2]);
     }
 
-    merged.sort((a, b) => a[1] - b[1]);
-    return merged;
+    // Shapes in the same inventory row may have different heights.
+    const rows: Box[][] = [];
+    for (const box of merged.sort((a, b) => a[1] - b[1])) {
+      const row = rows.find(group => group.every(b => box[1] < b[3] && b[1] < box[3]));
+      if (row) row.push(box);
+      else rows.push([box]);
+    }
+    return rows.flatMap(row => row.sort((a, b) => a[0] - b[0]));
   }
 
   private createColorMask(imageData: ImageData): Uint8Array {
@@ -524,28 +532,6 @@ export class PieceParser {
       }
     }
     return cropped;
-  }
-
-  private trimWhite(imageData: ImageData): ImageData {
-    const { width, height, data } = imageData;
-
-    let minX = width, maxX = -1, minY = height, maxY = -1;
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const idx = (y * width + x) * 4;
-        if (data[idx] < 250 || data[idx + 1] < 250 || data[idx + 2] < 250) {
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-          minY = Math.min(minY, y);
-          maxY = Math.max(maxY, y);
-        }
-      }
-    }
-
-    if (maxX < 0) return imageData;
-
-    return this.cropImageData(imageData, minX, minY, maxX - minX + 1, maxY - minY + 1);
   }
 
   private rgbToHsv(r: number, g: number, b: number): { h: number; s: number; v: number } {

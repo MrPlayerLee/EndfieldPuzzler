@@ -1,8 +1,11 @@
 # Dependencies
 node_modules/
+.pnpm-store/
 
 # Build output
 frontend/dist/
+frontend/dist-desktop/
+desktop/release/
 
 # Debug
 frontend/scripts/

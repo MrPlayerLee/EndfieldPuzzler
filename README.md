@@ -4,6 +4,8 @@
 
 [English](./README_EN.md) | [中文]
 
+[Windows 便携版游戏叠加层与构建说明（韩文）](desktop/README.md)
+
 ---
 
 ## 📖 项目简介 (Introduction)

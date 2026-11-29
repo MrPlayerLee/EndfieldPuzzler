@@ -39,6 +39,10 @@ export class ImageProcessor {
   }
 
   async process(imageData: ImageData): Promise<PuzzleMetadata> {
+    return (await this.processLocated(imageData)).metadata;
+  }
+
+  async processLocated(imageData: ImageData) {
     if (!this.detector) await this.init();
 
     const run = async <T>(stage: Parameters<typeof profiler.start>[0], logStage: Parameters<typeof debugLogger.info>[0], label: string, fn: () => T | Promise<T>): Promise<T> => {
@@ -73,7 +77,7 @@ export class ImageProcessor {
     debugLogger.info('map-parse', `${numRow}×${numCol}`, { map: mapResult.map.map(r => JSON.stringify(r)).join(', ') });
 
     // Row constraint parsing
-    const { constraints: rowConstraints, colors: rowColors } = await run(
+    const { constraints: rowConstraints, colors: rowColors, complete: rowsComplete } = await run(
       'constraint-row', 'constraint-row', 'Row constraint parsing',
       () => this.parseConstraints(imageData, rois.row_constraint_strip, numRow)
     );
@@ -82,7 +86,7 @@ export class ImageProcessor {
     });
 
     // Col constraint parsing
-    const { constraints: colConstraints, colors: colColors } = await run(
+    const { constraints: colConstraints, colors: colColors, complete: colsComplete } = await run(
       'constraint-col', 'constraint-col', 'Col constraint parsing',
       () => this.parseConstraints(imageData, rois.col_constraint_strip, numCol)
     );
@@ -95,7 +99,8 @@ export class ImageProcessor {
     let colors = rowColors.length > 0 ? rowColors : (colColors.length > 0 ? colColors : mapColors);
 
     // Piece parsing
-    const puzzles = await run('piece-parse', 'piece-parse', 'Piece parsing', () => this.parsePuzzles(imageData, rois.piece_panel_bbox));
+    const locatedPieces = await run('piece-parse', 'piece-parse', 'Piece parsing', () => this.parsePuzzles(imageData, rois.piece_panel_bbox));
+    const puzzles = locatedPieces.map(piece => piece.item);
     debugLogger.info('piece-parse', `${puzzles.length} pieces`, {
       pieces: puzzles.map(p => `${p.color}:${p.shape.join('/')}`).join(' | ')
     });
@@ -105,19 +110,21 @@ export class ImageProcessor {
       colors = puzzleColors.sort((a, b) => COLOR_ORDER[a] - COLOR_ORDER[b]);
     }
 
-    return {
+    const metadata: PuzzleMetadata = {
       num_col: numCol, num_row: numRow, colors,
       map: mapResult.map,
       row_constraints: rowConstraints,
       col_constraints: colConstraints,
       puzzles,
     };
+    return { metadata, gridBox: rois.grid_bbox, pieceBoxes: locatedPieces.map(p => p.box),
+      constraintsComplete: rowsComplete && colsComplete };
   }
 
   private async parseConstraints(
     imageData: ImageData, stripBox: Box | null, count: number
-  ): Promise<{ constraints: ConstraintItem[]; colors: ColorCode[] }> {
-    if (!stripBox || count === 0) return { constraints: [], colors: [] };
+  ): Promise<{ constraints: ConstraintItem[]; colors: ColorCode[]; complete: boolean }> {
+    if (!stripBox || count === 0) return { constraints: [], colors: [], complete: false };
 
     const stripImageData = this.detector!.cropROI(imageData, stripBox);
     const result = await this.constraintParser.parse(
@@ -141,16 +148,18 @@ export class ImageProcessor {
       }
     }
 
-    return { constraints: items, colors };
+    const complete = result.constraints.length === count && result.constraints.every(c =>
+      c.values.length > 0 && c.values.every(v => Number.isInteger(v.value) && v.value >= 0));
+    return { constraints: items, colors, complete };
   }
 
-  private async parsePuzzles(imageData: ImageData, panelBox: Box | null): Promise<PuzzleItem[]> {
+  private async parsePuzzles(imageData: ImageData, panelBox: Box | null): Promise<{ item: PuzzleItem; box: Box }[]> {
     if (!panelBox) return [];
     const panelImageData = this.detector!.cropROI(imageData, panelBox);
-    const pieces = pieceParser.parse(panelImageData);
+    const pieces = pieceParser.parseLocated(panelImageData);
     return pieces.map(p => ({
-      color: p.color,
-      shape: this.coordsToShape(p.coords),
+      item: { color: p.color, shape: this.coordsToShape(p.coords) },
+      box: [panelBox[0] + p.box[0], panelBox[1] + p.box[1], panelBox[0] + p.box[2], panelBox[1] + p.box[3]],
     }));
   }
 

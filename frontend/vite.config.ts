@@ -47,7 +47,7 @@ function ignoreNodeModulesPlugin() {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     ignoreNodeModulesPlugin(),
     ortDevPlugin(),
@@ -72,8 +72,10 @@ export default defineConfig({
     },
   },
   build: {
+    outDir: mode === 'desktop' ? 'dist-desktop' : 'dist',
     rollupOptions: {
+      input: mode === 'desktop' ? 'desktop.html' : 'index.html',
       external: ['path', 'url', 'fs'],
     },
   },
-})
+}))

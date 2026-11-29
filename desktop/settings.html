@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<title>오리지늄 회로 솔버</title><link rel="stylesheet" href="settings.css"></head>
+<body><main>
+<h1>오리지늄 회로 솔버</h1><p>게임에서 풀이 키를 누르면 부품을 놓을 위치가 표시됩니다.</p>
+<section aria-label="전역 단축키">
+<div><label for="solve">화면 인식 · 풀이</label><button id="solve"></button><button data-clear="solve">삭제</button></div>
+<div><label for="hide">오버레이 숨기기</label><button id="hide"></button><button data-clear="hide">삭제</button></div>
+</section>
+<p class="hint">키를 변경하려면 단축키 버튼을 누른 뒤 원하는 키 조합을 입력하세요.</p>
+<details><summary>단축키를 문자열로 입력</summary>
+<form id="manual"><label>동작 <select name="action"><option value="solve">화면 인식 · 풀이</option><option value="hide">오버레이 숨기기</option></select></label>
+<input name="key" aria-label="단축키 조합" placeholder="Ctrl+Alt+S" required><button>등록</button></form></details>
+<div id="key-warning" role="alert"></div>
+<output aria-live="polite"></output>
+</main><script src="settings.js"></script></body></html>

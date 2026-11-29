@@ -1,0 +1,17 @@
+:root { color-scheme: dark; font: 15px "Malgun Gothic", "Segoe UI", sans-serif; color: #e8eff0; background: #15191c; }
+* { box-sizing: border-box; }
+main { max-width: 600px; padding: 20px 22px; margin: auto; }
+h1 { font-size: 25px; margin: 0 0 8px; }
+p { color: #bcc5c9; font-size: 14px; line-height: 1.6; }
+section { margin-top: 22px; }
+section div { display: grid; grid-template-columns: minmax(115px,1fr) minmax(130px,1.2fr) auto; align-items: center; gap: 8px; margin: 10px 0; }
+button { border: 1px solid #49545d; border-radius: 5px; background: #222a2f; color: #f4f4ef; padding: 8px; cursor: pointer; font: inherit; }
+button:focus-visible, button.recording { outline: 2px solid #d2e64b; }
+[data-clear], .hint { color: #adb7bd; font-size: 13px; }
+output { display: block; color: #deeba1; border-top: 1px solid #343e43; padding-top: 12px; font-size: 14px; }
+details { margin: 12px 0; font-size: 13px; }
+summary { cursor: pointer; }
+form { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 0; }
+input, select { padding: 6px; border: 1px solid #49545d; background: #222a2f; color: #f4f4ef; }
+input { width: 110px; }
+#key-warning:not(:empty) { border-left: 3px solid #ffb05a; color: #ffd4a3; padding: 8px; margin-bottom: 10px; }

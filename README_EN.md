@@ -4,6 +4,8 @@
 
 [English] | [中文](./README.md)
 
+[Windows portable overlay and build instructions (Korean)](desktop/README.md)
+
 ---
 
 ## 📖 Introduction
