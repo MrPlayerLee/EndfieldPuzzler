@@ -155,11 +155,10 @@ export class ImageProcessor {
 
   private async parsePuzzles(imageData: ImageData, panelBox: Box | null): Promise<{ item: PuzzleItem; box: Box }[]> {
     if (!panelBox) return [];
-    const panelImageData = this.detector!.cropROI(imageData, panelBox);
-    const pieces = pieceParser.parseLocated(panelImageData);
+    const pieces = pieceParser.parseInventory(imageData, panelBox);
     return pieces.map(p => ({
       item: { color: p.color, shape: this.coordsToShape(p.coords) },
-      box: [panelBox[0] + p.box[0], panelBox[1] + p.box[1], panelBox[0] + p.box[2], panelBox[1] + p.box[3]],
+      box: p.box,
     }));
   }
 

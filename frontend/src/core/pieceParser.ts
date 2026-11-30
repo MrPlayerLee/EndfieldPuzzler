@@ -8,6 +8,46 @@ const COLOR_CODES = ALL_COLORS;
 type LocatedPiece = PieceInfo & { box: Box };
 
 export class PieceParser {
+  parseInventory(image: ImageData, panel: Box): LocatedPiece[] {
+    // A detector box can hug the glyphs. Include their surrounding cards.
+    const pad = Math.ceil(image.height * .09);
+    const left = Math.max(0, panel[0] - pad), top = Math.max(0, panel[1] - pad);
+    const right = Math.min(image.width, panel[2] + pad), bottom = Math.min(image.height, panel[3] + pad);
+    const step = Math.max(2, Math.round(image.height / 360));
+    const cols = Math.ceil((right-left)/step), rows = Math.ceil((bottom-top)/step);
+    const dark = new Uint8Array(cols*rows);
+    for (let y=0; y<rows; y++) for (let x=0; x<cols; x++) {
+      const i=((top+y*step)*image.width+left+x*step)*4;
+      dark[y*cols+x] = Math.max(image.data[i],image.data[i+1],image.data[i+2]) < 43 ? 255 : 0;
+    }
+    const cards: Box[] = [];
+    const pieces: LocatedPiece[] = [];
+    for (const {x,y,w,h,area} of this.findContours(dark,cols,rows)) {
+      const cx=left+(x+w/2)*step, cy=top+(y+h/2)*step;
+      if (cx<panel[0] || cx>panel[2] || cy<panel[1] || cy>panel[3]) continue;
+      if (w*step<image.height*.08 || w*step>image.height*.20 || Math.abs(w-h)>w*.12 || area<w*h*.55) continue;
+      const l=left+x*step, t=top+y*step;
+      const r=Math.min(right,l+w*step), b=Math.min(bottom,t+h*step);
+      cards.push([l,t,r,b]);
+      const piece=this.parseSingle(this.cropImageData(image,l,t,r-l,b-t),t);
+      if (piece) {
+        piece.box[0]+=l; piece.box[2]+=l;
+        pieces.push(piece);
+      }
+    }
+    const [l,t,r,b]=panel;
+    for (const piece of this.parseLocated(this.cropImageData(image,l,t,r-l,b-t))) {
+      const [x1,y1,x2,y2]=piece.box;
+      const cx=l+(x1+x2)/2, cy=t+(y1+y2)/2;
+      if (!cards.some(([a,b,c,d])=>cx>=a && cx<c && cy>=b && cy<d))
+        pieces.push({...piece,box:[l+x1,t+y1,l+x2,t+y2]});
+    }
+    return pieces.sort((a,b)=>{
+      const cy=(p: LocatedPiece)=>(p.box[1]+p.box[3])/2;
+      return Math.abs(cy(a)-cy(b))<image.height*.05 ? a.box[0]-b.box[0] : cy(a)-cy(b);
+    });
+  }
+
   parse(imageData: ImageData): PieceInfo[] {
     return this.parseLocated(imageData).map(({ color, coords }) => ({ color, coords }));
   }
@@ -90,8 +130,8 @@ export class PieceParser {
     const boxes: Box[] = [];
 
     for (const cnt of contours) {
-      if (cnt.area < minArea) continue;
-      if (cnt.w < 20 || cnt.h < 20) continue;
+      const long = Math.max(cnt.w,cnt.h), short = Math.min(cnt.w,cnt.h);
+      if (cnt.area < minArea || short < long / 6 || cnt.area < cnt.w*cnt.h*.08) continue;
       boxes.push([cnt.x, cnt.y, cnt.x + cnt.w, cnt.y + cnt.h]);
     }
 
@@ -255,6 +295,13 @@ export class PieceParser {
     if (nonZero === 0) return [];
 
     const aspect = w / h;
+    // A filled strip has square cells across its short axis. Use the outer
+    // extent (including the outline) to infer its length in either direction.
+    const length = Math.round(Math.max(aspect,1/aspect));
+    if (nonZero >= w*h*.78 && length>=3 && length<=5 &&
+        Math.abs(Math.max(aspect,1/aspect)-length)<.40) {
+      return Array.from({length},(_,i)=>aspect>1 ? [i,0] : [0,i]);
+    }
     let best: { coords: [number, number][]; fracs: Map<string, number> } = { coords: [], fracs: new Map() };
     let bestScore = -1;
 
@@ -509,21 +556,13 @@ export class PieceParser {
   }
 
   private cropImageData(imageData: ImageData, x: number, y: number, w: number, h: number): ImageData {
-    const canvas = document.createElement('canvas');
-    canvas.width = imageData.width;
-    canvas.height = imageData.height;
-    const ctx = canvas.getContext('2d')!;
-    ctx.putImageData(imageData, 0, 0);
-
-    const croppedCanvas = document.createElement('canvas');
-    croppedCanvas.width = w;
-    croppedCanvas.height = h;
-    const croppedCtx = croppedCanvas.getContext('2d')!;
-    croppedCtx.drawImage(canvas, x, y, w, h, 0, 0, w, h);
-
-    return croppedCtx.getImageData(0, 0, w, h);
+    const data = new Uint8ClampedArray(w*h*4);
+    for (let row=0; row<h; row++) {
+      const start=((y+row)*imageData.width+x)*4;
+      data.set(imageData.data.subarray(start,start+w*4),row*w*4);
+    }
+    return new ImageData(data,w,h);
   }
-
   private cropMask(mask: Uint8Array, srcWidth: number, x: number, y: number, w: number, h: number): Uint8Array {
     const cropped = new Uint8Array(w * h);
     for (let dy = 0; dy < h; dy++) {
